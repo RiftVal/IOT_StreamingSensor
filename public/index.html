@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Farm Dashboard</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f6f8fa;
+      margin: 0;
+      padding: 20px;
+    }
+    h1 {
+      text-align: center;
+      color: #2c3e50;
+    }
+    .container {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 20px;
+      justify-content: center;
+      margin-top: 30px;
+    }
+    .card {
+      background: #fff;
+      border-radius: 12px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+      padding: 20px;
+      width: 250px;
+      text-align: center;
+      transition: transform 0.2s ease;
+    }
+    .card:hover {
+      transform: scale(1.05);
+    }
+    .value {
+      font-size: 2rem;
+      color: #27ae60;
+      margin-top: 10px;
+    }
+    .control {
+      text-align: center;
+      margin-top: 40px;
+    }
+    button {
+      padding: 12px 25px;
+      margin: 5px;
+      font-size: 1rem;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      color: white;
+    }
+    .on { background-color: #27ae60; }
+    .off { background-color: #c0392b; }
+
+    .statistik {
+      margin-top: 50px;
+      text-align: center;
+    }
+    .statistik h2 {
+      color: #2c3e50;
+      margin-bottom: 10px;
+    }
+    pre {
+      background: #f1f1f1;
+      padding: 10px;
+      border-radius: 8px;
+      overflow-x: auto;
+      max-width: 800px;
+      margin: 0 auto;
+      text-align: left;
+    }
+  </style>
+</head>
+<body>
+  <h1>🌱 Smart Farm Dashboard</h1>
+
+  <!-- Realtime Data -->
+  <div class="container">
+    <div class="card"><h3>Suhu (°C)</h3><div id="suhu" class="value">--</div></div>
+    <div class="card"><h3>Kelembaban (%)</h3><div id="humidity" class="value">--</div></div>
+    <div class="card"><h3>Kecerahan (LUX)</h3><div id="lux" class="value">--</div></div>
+  </div>
+
+  <!-- Control Section -->
+  <div class="control">
+    <h2>💧 Kontrol Pompa</h2>
+    <button class="on" onclick="sendPompa('ON')">Hidupkan</button>
+    <button class="off" onclick="sendPompa('OFF')">Matikan</button>
+    <p id="pompaStatus">Status: --</p>
+  </div>
+
+  <!-- Statistik Section -->
+  <div class="statistik">
+    <h2>📊 Statistik Suhu</h2>
+    <div class="container">
+      <div class="card">
+        <h3>Suhu Maksimum (°C)</h3>
+        <div id="suhuMax" class="value">--</div>
+      </div>
+      <div class="card">
+        <h3>Suhu Minimum (°C)</h3>
+        <div id="suhuMin" class="value">--</div>
+      </div>
+      <div class="card">
+        <h3>Suhu Rata-Rata (°C)</h3>
+        <div id="suhuAvg" class="value">--</div>
+      </div>
+    </div>
+
+    <h3 style="margin-top:30px;">🕒 Data Detail Suhu Maksimum</h3>
+    <pre id="statistik">Memuat...</pre>
+  </div>
+
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <script>
+    const broker = "wss://broker.hivemq.com:8884/mqtt";
+    const topic = "esp32/sensor";
+    const client = mqtt.connect(broker);
+
+    client.on("connect", function() {
+      console.log("✅ Terhubung ke MQTT Broker via WebSocket");
+      client.subscribe(topic);
+    });
+
+    // === Streaming data realtime dari MQTT ===
+    client.on("message", function(topic, message) {
+      try {
+        const data = JSON.parse(message.toString());
+        document.getElementById("suhu").innerText = data.suhu.toFixed(2);
+        document.getElementById("humidity").innerText = data.humidity.toFixed(2);
+        document.getElementById("lux").innerText = data.lux;
+      } catch (e) {
+        console.error("Error parsing MQTT data:", e);
+      }
+    });
+
+    // === Ambil Statistik dari API ===
+    async function getStatistik() {
+      const res = await fetch("/api/statistik");
+      const data = await res.json();
+
+      document.getElementById("suhuMax").innerText = data.suhumax?.toFixed(2) ?? "--";
+      document.getElementById("suhuMin").innerText = data.suhumin?.toFixed(2) ?? "--";
+      document.getElementById("suhuAvg").innerText = data.suhurata?.toFixed(2) ?? "--";
+
+      document.getElementById("statistik").textContent = JSON.stringify(data.nilai_suhu_max_humid_max, null, 2);
+    }
+
+    // === Kirim kontrol pompa ke backend ===
+    async function sendPompa(status) {
+      const res = await fetch("/api/pompa", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
+      const result = await res.json();
+      document.getElementById("pompaStatus").innerText = `Status Pompa: ${status}`;
+      console.log(result.message);
+    }
+
+    // === Auto-refresh statistik tiap 10 detik ===
+    getStatistik();
+    setInterval(getStatistik, 10000);
+  </script>
+</body>
+</html>
